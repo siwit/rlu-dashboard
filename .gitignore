@@ -1,0 +1,22 @@
+node_modules/
+dist/
+api/dist/
+*.tsbuildinfo
+
+# Local credentials and environment overrides
+.env
+.env.*
+!src/environments/.env.development
+!src/environments/.env.production
+api/environments/*.env
+api/environments/*.env.*
+!api/environments/*.env.example
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Internal agent instructions
+AGENTS.md
