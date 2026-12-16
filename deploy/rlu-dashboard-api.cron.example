@@ -1,0 +1,5 @@
+# Install in the crontab of the API user: sudo crontab -u his_main -e.
+# Use this OR the systemd service, never both.
+# Ensure /var/log/rlu-dashboard exists and is writable by this cron user.
+# Verify the Node path with: command -v node
+@reboot /bin/sh -c 'cd /var/www/apps/rlu-dashboard && NODE_ENV=production exec /usr/bin/node api/dist/index.js' >> /var/log/rlu-dashboard/api.log 2>&1

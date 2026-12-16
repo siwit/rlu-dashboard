@@ -1,0 +1,53 @@
+.brand-logo {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  object-fit: contain;
+}
+
+.top-right {
+  min-width: 0;
+}
+
+.hospital-name {
+  display: block;
+  max-width: 365px;
+  color: #3d6c58;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.mobile-brand img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.sidebar-bottom p {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1180px) {
+  .date-report,
+  .top-divider {
+    display: none;
+  }
+
+  .hospital-name {
+    max-width: 250px;
+  }
+}
+
+@media (max-width: 760px) {
+  .top-right {
+    max-width: 58%;
+  }
+
+  .hospital-name {
+    font-size: 8px;
+    overflow-wrap: anywhere;
+  }
+}

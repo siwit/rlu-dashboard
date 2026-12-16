@@ -1,0 +1,166 @@
+..
+ RLU KPI 1-7 - Chakkarat CUP - 12 months (Oct-Sep) horizontal + fiscal year total
+   Edit ONE date only: DATE('2026-10-01') in par = start of fiscal year
+   Requires MySQL 8+ / MariaDB 10.2+ (uses WITH)
+
+   KPI 1-3 (underuse, target >= 70)  group = DM cohort
+     B month m = cohort - patients first tested in FY in earlier months
+     A month m = patients in B first tested in FY in month m
+   KPI 4-5 (overuse, target <= 5)  group = DM cohort
+     B month m = distinct patients in cohort tested in month m
+     A month m = patients in B with an earlier test of same item within 90 days (lookback may cross FY)
+   KPI 6-7 (overuse, target <= 5)  group = all Thai patients (not limited to DM)
+     B/A same definition as KPI 4-5
+   total: KPI 1-3 B = whole cohort, A = patients tested at least once
+          KPI 4-7 B = patients tested at least once in FY, A = patients with a repeat within 90 days at least once */
+WITH
+par AS (
+  SELECT DATE('2026-10-01') AS d0
+),
+cohort AS (
+  SELECT DISTINCT cm.hn
+  FROM clinicmember cm
+  JOIN patient cp ON cp.hn = cm.hn
+  WHERE cm.clinic = '001'
+    AND (cm.clinic_member_status_id IS NULL OR cm.clinic_member_status_id NOT IN (2, 12))
+    AND cp.chwpart = '30' AND cp.amppart = '27'
+    AND cp.nationality = '99'
+    AND LENGTH(TRIM(cp.cid)) = 13
+    AND (cp.death IS NULL OR cp.death <> 'Y')
+),
+tests AS (
+  SELECT DISTINCT h.hn, DATE(h.order_date) AS d, l.tmlt_code,
+         (r.hn IS NOT NULL) AS incohort
+  FROM lab_head h
+  JOIN lab_order o ON o.lab_order_number = h.lab_order_number
+  JOIN lab_items l ON l.lab_items_code = o.lab_items_code
+  JOIN patient pt ON pt.hn = h.hn AND pt.nationality = '99'
+  LEFT JOIN cohort r ON r.hn = h.hn
+  CROSS JOIN par p
+  WHERE l.tmlt_code IN ('320131', '320073', '320055', '320070', '320072')
+    AND h.confirm_report = 'Y'
+    AND TRIM(o.lab_order_result) <> ''
+    AND h.order_date >= p.d0
+    AND h.order_date <  p.d0 + INTERVAL 12 MONTH
+    AND (l.tmlt_code IN ('320070', '320072') OR r.hn IS NOT NULL)
+),
+ev AS (
+  SELECT t.hn, t.tmlt_code, t.incohort,
+         TIMESTAMPDIFF(MONTH, p.d0, t.d) + 1 AS m,
+         CASE WHEN t.d = f.fd THEN TIMESTAMPDIFF(MONTH, p.d0, t.d) + 1 END AS fm,
+         CASE WHEN t.tmlt_code <> '320055' THEN
+           EXISTS (
+             SELECT 1
+             FROM lab_head rh
+             JOIN lab_order ro ON ro.lab_order_number = rh.lab_order_number
+             JOIN lab_items rl ON rl.lab_items_code = ro.lab_items_code
+             WHERE rh.hn = t.hn
+               AND rl.tmlt_code = t.tmlt_code
+               AND rh.confirm_report = 'Y'
+               AND TRIM(ro.lab_order_result) <> ''
+               AND DATE(rh.order_date) >= t.d - INTERVAL 90 DAY
+               AND DATE(rh.order_date) <  t.d
+           )
+         ELSE 0 END AS rep
+  FROM tests t
+  JOIN (SELECT hn, tmlt_code, MIN(d) AS fd FROM tests GROUP BY hn, tmlt_code) f
+    ON f.hn = t.hn AND f.tmlt_code = t.tmlt_code
+  CROSS JOIN par p
+)
+SELECT
+  z.kpi_no, z.kpi_name, z.tmlt_code,
+  z.m01_oct_b AS oct_b, z.m01_oct_a AS oct_a, ROUND(100 * z.m01_oct_a / NULLIF(z.m01_oct_b, 0), 2) AS `oct_%`,
+  z.m02_nov_b AS nov_b, z.m02_nov_a AS nov_a, ROUND(100 * z.m02_nov_a / NULLIF(z.m02_nov_b, 0), 2) AS `nov_%`,
+  z.m03_dec_b AS dec_b, z.m03_dec_a AS dec_a, ROUND(100 * z.m03_dec_a / NULLIF(z.m03_dec_b, 0), 2) AS `dec_%`,
+  z.m04_jan_b AS jan_b, z.m04_jan_a AS jan_a, ROUND(100 * z.m04_jan_a / NULLIF(z.m04_jan_b, 0), 2) AS `jan_%`,
+  z.m05_feb_b AS feb_b, z.m05_feb_a AS feb_a, ROUND(100 * z.m05_feb_a / NULLIF(z.m05_feb_b, 0), 2) AS `feb_%`,
+  z.m06_mar_b AS mar_b, z.m06_mar_a AS mar_a, ROUND(100 * z.m06_mar_a / NULLIF(z.m06_mar_b, 0), 2) AS `mar_%`,
+  z.m07_apr_b AS apr_b, z.m07_apr_a AS apr_a, ROUND(100 * z.m07_apr_a / NULLIF(z.m07_apr_b, 0), 2) AS `apr_%`,
+  z.m08_may_b AS may_b, z.m08_may_a AS may_a, ROUND(100 * z.m08_may_a / NULLIF(z.m08_may_b, 0), 2) AS `may_%`,
+  z.m09_jun_b AS jun_b, z.m09_jun_a AS jun_a, ROUND(100 * z.m09_jun_a / NULLIF(z.m09_jun_b, 0), 2) AS `jun_%`,
+  z.m10_jul_b AS jul_b, z.m10_jul_a AS jul_a, ROUND(100 * z.m10_jul_a / NULLIF(z.m10_jul_b, 0), 2) AS `jul_%`,
+  z.m11_aug_b AS aug_b, z.m11_aug_a AS aug_a, ROUND(100 * z.m11_aug_a / NULLIF(z.m11_aug_b, 0), 2) AS `aug_%`,
+  z.m12_sep_b AS sep_b, z.m12_sep_a AS sep_a, ROUND(100 * z.m12_sep_a / NULLIF(z.m12_sep_b, 0), 2) AS `sep_%`,
+  z.fy_b      AS total_b, z.fy_a AS total_a, ROUND(100 * z.fy_a / NULLIF(z.fy_b, 0), 2) AS `total_%`
+FROM (
+  SELECT
+    k.kpi_no, k.kpi_name, k.tmlt_code,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 1 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 1 THEN e.hn END) END AS m01_oct_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 1 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 1 AND e.rep = 1 THEN e.hn END) END AS m01_oct_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 2 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 2 THEN e.hn END) END AS m02_nov_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 2 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 2 AND e.rep = 1 THEN e.hn END) END AS m02_nov_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 3 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 3 THEN e.hn END) END AS m03_dec_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 3 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 3 AND e.rep = 1 THEN e.hn END) END AS m03_dec_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 4 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 4 THEN e.hn END) END AS m04_jan_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 4 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 4 AND e.rep = 1 THEN e.hn END) END AS m04_jan_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 5 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 5 THEN e.hn END) END AS m05_feb_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 5 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 5 AND e.rep = 1 THEN e.hn END) END AS m05_feb_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 6 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 6 THEN e.hn END) END AS m06_mar_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 6 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 6 AND e.rep = 1 THEN e.hn END) END AS m06_mar_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 7 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 7 THEN e.hn END) END AS m07_apr_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 7 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 7 AND e.rep = 1 THEN e.hn END) END AS m07_apr_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 8 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 8 THEN e.hn END) END AS m08_may_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 8 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 8 AND e.rep = 1 THEN e.hn END) END AS m08_may_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 9 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 9 THEN e.hn END) END AS m09_jun_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 9 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 9 AND e.rep = 1 THEN e.hn END) END AS m09_jun_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 10 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 10 THEN e.hn END) END AS m10_jul_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 10 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 10 AND e.rep = 1 THEN e.hn END) END AS m10_jul_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 11 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 11 THEN e.hn END) END AS m11_aug_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 11 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 11 AND e.rep = 1 THEN e.hn END) END AS m11_aug_a,
+
+    CASE k.kind WHEN 'U' THEN c.n - COUNT(DISTINCT CASE WHEN e.fm < 12 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 12 THEN e.hn END) END AS m12_sep_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT CASE WHEN e.fm = 12 THEN e.hn END)
+                ELSE COUNT(DISTINCT CASE WHEN e.m = 12 AND e.rep = 1 THEN e.hn END) END AS m12_sep_a,
+
+    CASE k.kind WHEN 'U' THEN c.n ELSE COUNT(DISTINCT e.hn) END AS fy_b,
+    CASE k.kind WHEN 'U' THEN COUNT(DISTINCT e.hn)
+                ELSE COUNT(DISTINCT CASE WHEN e.rep = 1 THEN e.hn END) END AS fy_a
+  FROM (
+    SELECT 1 AS kpi_no, 'DM HbA1c at least 1 per year (>=70)' AS kpi_name, '320131' AS tmlt_code, 'U' AS kind
+    UNION ALL SELECT 2, 'DM LDL-C at least 1 per year (>=70)', '320073', 'U'
+    UNION ALL SELECT 3, 'DM Creatinine at least 1 per year (>=70)', '320055', 'U'
+    UNION ALL SELECT 4, 'DM HbA1c repeat within 90 days (<=5)', '320131', 'D'
+    UNION ALL SELECT 5, 'DM LDL-C repeat within 90 days (<=5)', '320073', 'D'
+    UNION ALL SELECT 6, 'Total Cholesterol repeat within 90 days (<=5)', '320070', 'S'
+    UNION ALL SELECT 7, 'Triglycerides repeat within 90 days (<=5)', '320072', 'S'
+  ) k
+  CROSS JOIN (SELECT COUNT(*) AS n FROM cohort) c
+  LEFT JOIN ev e ON e.tmlt_code = k.tmlt_code
+                AND (k.kind = 'S' OR e.incohort = 1)
+  GROUP BY k.kpi_no, k.kpi_name, k.tmlt_code, k.kind, c.n
+) z
+ORDER BY z.kpi_no;

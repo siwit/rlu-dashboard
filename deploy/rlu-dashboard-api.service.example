@@ -1,0 +1,17 @@
+[Unit]
+Description=RLU 70 Dashboard API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=his_main
+Group=his_main
+WorkingDirectory=/var/www/apps/rlu-dashboard
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /var/www/apps/rlu-dashboard/api/dist/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
